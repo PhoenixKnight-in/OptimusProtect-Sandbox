@@ -95,3 +95,41 @@ BANNED_CALLS = {
 # Runtime limits
 MAX_EXECUTION_TIME = 5        # seconds before thread is abandoned
 MAX_OUTPUT_CHARS   = 10_000   # characters before output is cut off
+
+class ViolationType(Enum):
+    SYNTAX_ERROR        = "SyntaxError"
+    BANNED_IMPORT       = "BannedImport"
+    UNRECOGNIZED_IMPORT = "UnrecognizedImport"
+    DANGEROUS_ATTRIBUTE = "DangerousAttribute"
+    BANNED_CALL         = "BannedCall"
+    TIMEOUT             = "Timeout"
+    OUTPUT_OVERFLOW     = "OutputOverflow"
+    RUNTIME_ERROR       = "RuntimeError"
+
+@dataclass
+class Violation:
+    """A single security or runtime violation detected by the sandbox."""
+    type:      ViolationType
+    message:   str
+    line:      Optional[int] = None
+    col:       Optional[int] = None
+    node_type: Optional[str] = None
+ 
+    def __str__(self) -> str:
+        loc = f" (line {self.line}, col {self.col})" if self.line else ""
+        return f"[{self.type.value}]{loc}: {self.message}"
+@dataclass
+class ExecutionResult:
+    """Full report returned after attempting to run user code."""
+    accepted:        bool
+    output:          str   = ""
+    violations:      List[Violation] = field(default_factory=list)
+    execution_ms:    float = 0.0
+    terminated_early: bool = False
+ 
+    @property
+    def status(self) -> str:
+        if self.terminated_early:
+            return "TERMINATED"
+        return "ACCEPTED" if self.accepted else "REJECTED"
+

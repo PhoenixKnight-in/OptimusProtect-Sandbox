@@ -1,19 +1,3 @@
-"""
-╔══════════════════════════════════════════════════════════════╗
-║           Controlled Execution Sandbox  v1.0                 ║
-║                                                              ║
-║  Security Architecture (3 Layers):                          ║
-║    1. Static AST Analysis  — pre-execution code inspection   ║
-║    2. Restricted builtins  — whitelist-only exec environment ║
-║    3. Runtime guards       — timeout + output size limits    ║
-╚══════════════════════════════════════════════════════════════╝
-
-KEY DESIGN: sys.stdout is NEVER redirected globally.
-Instead, a custom print() is injected per-run into __builtins__.
-This prevents timed-out threads from deadlocking the test suite
-on Windows (the root cause of the Group 5 hang you observed).
-"""
-
 import ast
 import sys
 import io
@@ -24,9 +8,6 @@ from typing import Any, Dict, List, Optional
 from dataclasses import dataclass, field
 from enum import Enum
 
-# ──────────────────────────────────────────────────────────────
-#  SECTION 1 — Security Policy
-# ──────────────────────────────────────────────────────────────
 
 ALLOWED_BUILTINS = {
     "abs", "round", "min", "max", "sum", "pow", "divmod",
@@ -89,9 +70,6 @@ MAX_EXECUTION_TIME = 5
 MAX_OUTPUT_CHARS   = 10_000
 
 
-# ──────────────────────────────────────────────────────────────
-#  SECTION 2 — Data Structures
-# ──────────────────────────────────────────────────────────────
 
 class ViolationType(Enum):
     SYNTAX_ERROR        = "SyntaxError"
@@ -132,9 +110,6 @@ class ExecutionResult:
         return "ACCEPTED" if self.accepted else "REJECTED"
 
 
-# ──────────────────────────────────────────────────────────────
-#  SECTION 3 — Layer 1: AST Security Analyzer
-# ──────────────────────────────────────────────────────────────
 
 class SecurityAnalyzer(ast.NodeVisitor):
     def __init__(self):
@@ -200,22 +175,8 @@ class SecurityAnalyzer(ast.NodeVisitor):
     visit_AsyncFunctionDef = visit_FunctionDef
 
 
-# ──────────────────────────────────────────────────────────────
+
 #  SECTION 4 — Layer 2: Restricted Builtins + Bounded Output
-#
-#  WHY inject print() instead of redirecting sys.stdout:
-#    Redirecting sys.stdout is a GLOBAL side-effect. If a thread
-#    is abandoned after a timeout (it cannot be hard-killed in
-#    Python), it still holds a reference to the redirected stdout.
-#    When the next test redirects stdout again there is a race
-#    between the two threads — on Windows this causes a silent
-#    deadlock and the whole test suite hangs after Group 4.
-#
-#    Injecting a per-run print() into __builtins__ means each run
-#    has a completely private output channel. Abandoned threads
-#    write into their own dead BoundedBuffer. They can never touch
-#    anything the main thread owns.
-# ──────────────────────────────────────────────────────────────
 
 class BoundedBuffer:
     """Thread-safe output buffer with a hard character limit."""
